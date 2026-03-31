@@ -1,0 +1,72 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Product Service
+
+Globals:
+  Function:
+    Runtime: java21
+    MemorySize: 512
+    Timeout: 30
+    SnapStart:
+      ApplyOn: PublishedVersions
+    Environment:
+      Variables:
+        DB_URL: !Sub "jdbc:postgresql://${RdsEndpoint}:5432/productdb"
+        DB_USERNAME: !Ref DbUsername
+        DB_PASSWORD: !Ref DbPassword
+        MAIN_CLASS: com.example.product.ProductApplication
+
+Parameters:
+  RdsEndpoint:
+    Type: String
+  DbUsername:
+    Type: String
+  DbPassword:
+    Type: String
+    NoEcho: true
+
+Resources:
+
+  ProductApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: prod
+
+  CreateProductFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: org.springframework.cloud.function.adapter.aws.FunctionInvoker::handleRequest
+      CodeUri: target/product-service-1.0.0.jar
+      AutoPublishAlias: live
+      Environment:
+        Variables:
+          SPRING_CLOUD_FUNCTION_DEFINITION: createProductHandler
+      Events:
+        CreateProduct:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ProductApi
+            Path: /products
+            Method: POST
+
+  GetProductFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: org.springframework.cloud.function.adapter.aws.FunctionInvoker::handleRequest
+      CodeUri: target/product-service-1.0.0.jar
+      AutoPublishAlias: live
+      Environment:
+        Variables:
+          SPRING_CLOUD_FUNCTION_DEFINITION: getProductHandler
+      Events:
+        GetProduct:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ProductApi
+            Path: /products/{id}
+            Method: GET
+
+Outputs:
+  ApiUrl:
+    Description: "API Gateway endpoint"
+    Value: !Sub "https://${ProductApi}.execute-api.${AWS::Region}.amazonaws.com/prod"
